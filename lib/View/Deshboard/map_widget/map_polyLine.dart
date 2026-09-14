@@ -1508,8 +1508,6 @@
 //   return earthRadius * c;
 // }
 
-
-
 import 'package:customer/View/textstyle/apptextstyle.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -1901,6 +1899,7 @@ class _MapScreenState extends State<MapScreen> {
       },
     );
   }
+
 }
 
 
