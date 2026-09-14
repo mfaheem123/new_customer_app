@@ -77,14 +77,15 @@ class _DriverdetailscreenState extends State<Driverdetailscreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                 child: Row(
                   children: [
-                    IconButton(
-                      onPressed: () => Get.back(),
-                      icon: const Icon(
-                        Icons.arrow_back,
-                        color: CustomColor.Icon_Color,
-                        size: 24,
-                      ),
-                    ),
+                    // IconButton(
+                    //   onPressed: () {},
+                    //   // icon: const Icon(
+                    //   //   Icons.arrow_back,
+                    //   //   // color: CustomColor.Icon_Color,
+                    //   //   size: 24,
+                    //   // ),
+                    // ),
+                    const SizedBox(width: 48),
                     Expanded(
                       child: Center(
                         child: Text(
