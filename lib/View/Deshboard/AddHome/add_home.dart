@@ -355,6 +355,7 @@ class _AddHomeScreenState extends State<AddHomeScreen> {
               style: AppTextStyles.regular(),
             ),
             onTap: () => onTap(item),
+
           );
         },
       ),
