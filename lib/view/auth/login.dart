@@ -40,271 +40,272 @@ class _SigIn_ScreenState extends State<SigIn_Screen> {
     return GetBuilder<LoginController>(
       builder: (controller) {
 
-        return Scaffold(
+        return Container(
 
-          body: Container(
-            height: MediaQuery.of(context).size.height,
-            width: MediaQuery.of(context).size.width,
-
-            padding: const EdgeInsets.symmetric(horizontal: 15),
-
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  Color.fromARGB(255, 30, 1, 44),
-                  Color.fromARGB(255, 227, 194, 242),
-                ],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-              ),
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                Color.fromARGB(255, 30, 1, 44),
+                Color.fromARGB(255, 227, 194, 242),
+              ],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
             ),
+          ),
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            body: Container(
+              height: MediaQuery.of(context).size.height,
+              width: MediaQuery.of(context).size.width,
 
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 15),
 
-                children: [
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.center,
 
-                  Padding(
-                    padding: const EdgeInsets.only(
-                      left: 12.0,
-                      right: 12.0,
-                      top: 170.0,
-                    ),
+                  children: [
 
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.center,
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        left: 12.0,
+                        right: 12.0,
+                        top: 170.0,
+                      ),
 
-                      children: [
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.center,
 
-                        Text(
-                          CustomText.Login_text,
-                          style: AppTextStyles.heading(size: 40),
-                        ),
+                        children: [
 
-                        const SizedBox(height: 5),
-
-                        Text(
-                          CustomText.Login_text_description,
-                          style: AppTextStyles.regular(),
-                        ),
-
-                        const SizedBox(height: 40),
-
-                        /// ================= EMAIL =================
-
-                        CustomTextField(
-
-                          hintText: CustomText.hint_text_email,
-
-                          FontSize: 14,
-
-                          maxlength: 30,
-
-                          controller: controller.emailController,
-
-                          prefixIcon: Icon(
-                            Icons.email,
-                            color: CustomColor.textField_Icon_Color,
+                          Text(
+                            CustomText.Login_text,
+                            style: AppTextStyles.heading(size: 40),
                           ),
 
-                          borderRadius: 15,
+                          const SizedBox(height: 5),
 
-                          suffixIcon:
-                          controller.emailController.text.isNotEmpty
+                          Text(
+                            CustomText.Login_text_description,
+                            style: AppTextStyles.regular(),
+                          ),
 
-                              ? GestureDetector(
-                            onTap: () {
-                              controller.emailController.clear();
-                              controller.update();
-                            },
+                          const SizedBox(height: 40),
 
-                            child: const Icon(
-                              Icons.close,
-                              size: 18,
+                          /// ================= EMAIL =================
+
+                          CustomTextField(
+
+                            hintText: CustomText.hint_text_email,
+
+                            FontSize: 14,
+
+                            maxlength: 30,
+
+                            controller: controller.emailController,
+
+                            prefixIcon: Icon(
+                              Icons.email,
+                              color: CustomColor.textField_Icon_Color,
                             ),
-                          )
 
-                              : const SizedBox(),
-                        ),
+                            borderRadius: 15,
 
-                        const SizedBox(height: 25),
+                            suffixIcon:
+                            controller.emailController.text.isNotEmpty
 
-                        /// ================= PASSWORD =================
+                                ? GestureDetector(
+                              onTap: () {
+                                controller.emailController.clear();
+                                controller.update();
+                              },
 
-                        CustomTextField(
+                              child: const Icon(
+                                Icons.close,
+                                size: 18,
+                              ),
+                            )
 
-                          controller: controller.passwordController,
+                                : const SizedBox(),
+                          ),
 
-                          obscureText:
-                          !controller.isPasswordVisible.value,
+                          const SizedBox(height: 25),
 
-                          hintText: CustomText.hint_password,
+                          /// ================= PASSWORD =================
 
-                          maxlength: 15,
+                          CustomTextField(
 
-                          FontSize: 14,
+                            controller: controller.passwordController,
 
-                          prefixIcon: const Icon(Icons.lock),
+                            obscureText:
+                            !controller.isPasswordVisible.value,
 
-                          borderRadius: 15,
+                            hintText: CustomText.hint_password,
 
-                          suffixIcon: Row(
-                            mainAxisSize: MainAxisSize.min,
+                            maxlength: 15,
 
-                            children: [
+                            FontSize: 14,
 
-                              if (controller
-                                  .passwordController.text.isNotEmpty)
+                            prefixIcon: const Icon(Icons.lock),
+
+                            borderRadius: 15,
+
+                            suffixIcon: Row(
+                              mainAxisSize: MainAxisSize.min,
+
+                              children: [
+
+                                if (controller
+                                    .passwordController.text.isNotEmpty)
+
+                                  GestureDetector(
+                                    onTap: () {
+                                      controller.passwordController.clear();
+                                      controller.update();
+                                    },
+
+                                    child: const Icon(
+                                      Icons.close,
+                                      size: 18,
+                                    ),
+                                  ),
+
+                                const SizedBox(width: 10),
 
                                 GestureDetector(
                                   onTap: () {
-                                    controller.passwordController.clear();
+
+                                    controller.isPasswordVisible.value =
+                                    !controller.isPasswordVisible.value;
+
                                     controller.update();
                                   },
 
-                                  child: const Icon(
-                                    Icons.close,
-                                    size: 18,
+                                  child: Icon(
+                                    controller.isPasswordVisible.value
+                                        ? Icons.remove_red_eye
+                                        : Icons.visibility_off,
                                   ),
                                 ),
+                              ],
+                            ),
+                          ),
 
-                              const SizedBox(width: 10),
+                          const SizedBox(height: 5),
 
-                              GestureDetector(
-                                onTap: () {
+                          /// ================= FORGOT PASSWORD =================
 
-                                  controller.isPasswordVisible.value =
-                                  !controller.isPasswordVisible.value;
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
 
-                                  controller.update();
+                            children: [
+
+                              TextButton(
+                                onPressed: () {
+                                  Get.toNamed(RouteNames.forgotPassword);
                                 },
 
-                                child: Icon(
-                                  controller.isPasswordVisible.value
-                                      ? Icons.remove_red_eye
-                                      : Icons.visibility_off,
+                                child: Text(
+                                  "Forgot Password",
+
+                                  style: AppTextStyles.regular(
+                                    color: CustomColor.black,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
-                        ),
 
-                        const SizedBox(height: 5),
+                          const SizedBox(height: 10),
 
-                        /// ================= FORGOT PASSWORD =================
+                          /// ================= LOGIN BUTTON =================
 
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
+                          Container(
+                            decoration: BoxDecoration(
+                              borderRadius:
+                              const BorderRadius.all(
+                                Radius.circular(15),
+                              ),
 
-                          children: [
+                              color:
+                              CustomColor.Button_background_Color,
+                            ),
 
-                            TextButton(
-                              onPressed: () {
-                                Get.toNamed(RouteNames.forgotPassword);
-                              },
+                            height: 55,
+                            width: 250,
 
-                              child: Text(
-                                "Forgot Password",
+                            child: controller.isLoading.value
 
-                                style: AppTextStyles.regular(
-                                  color: CustomColor.black,
+                                ? Center(
+                              child: CircularProgressIndicator(
+                                color: CustomColor.Icon_Color,
+                                strokeWidth: 3,
+                              ),
+                            )
+
+                                : MyElevatedButton(
+
+                              text: "",
+
+                              textWidget: FittedBox(
+                                child: Text(
+                                  "Log In",
+
+                                  style: AppTextStyles.medium(
+                                    size: 25,
+                                    weight: FontWeight.bold,
+                                  ),
                                 ),
                               ),
+
+                              onPressed: () {
+                                controller.userLoginApi();
+                              },
                             ),
-                          ],
-                        ),
-
-                        const SizedBox(height: 10),
-
-                        /// ================= LOGIN BUTTON =================
-
-                        Container(
-                          decoration: BoxDecoration(
-                            borderRadius:
-                            const BorderRadius.all(
-                              Radius.circular(15),
-                            ),
-
-                            color:
-                            CustomColor.Button_background_Color,
                           ),
 
-                          height: 55,
-                          width: 250,
+                          const SizedBox(height: 5),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            bottomNavigationBar:
+            /// ================= SIGNUP =================
+            Row(
+              mainAxisAlignment:
+              MainAxisAlignment.center,
 
-                          child: controller.isLoading.value
+              children: [
 
-                              ? Center(
-                            child: CircularProgressIndicator(
-                              color: CustomColor.Icon_Color,
-                              strokeWidth: 3,
-                            ),
-                          )
+                const SizedBox(width: 17),
 
-                              : MyElevatedButton(
+                Text(
+                  CustomText.Already_Account_Text,
+                  style: AppTextStyles.small(),
+                ),
 
-                            text: "",
+                TextButton(
+                  onPressed: () {
+                    Get.offNamed(RouteNames.signUp);
+                  },
 
-                            textWidget: FittedBox(
-                              child: Text(
-                                "Log In",
+                  child: Text(
+                    "Sign Up",
 
-                                style: AppTextStyles.medium(
-                                  size: 25,
-                                  weight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
+                    style: AppTextStyles.regular(
+                      weight: FontWeight.bold,
 
-                            onPressed: () {
-                              controller.userLoginApi();
-                            },
-                          ),
-                        ),
-
-                        const SizedBox(height: 5),
-
-                        /// ================= SIGNUP =================
-
-                        Row(
-                          mainAxisAlignment:
-                          MainAxisAlignment.center,
-
-                          children: [
-
-                            const SizedBox(width: 17),
-
-                            Text(
-                              CustomText.Already_Account_Text,
-                              style: AppTextStyles.small(),
-                            ),
-
-                            TextButton(
-                              onPressed: () {
-                                Get.offNamed(RouteNames.signUp);
-                              },
-
-                              child: Text(
-                                "Sign Up",
-
-                                style: AppTextStyles.regular(
-                                  weight: FontWeight.bold,
-
-                                  color: CustomColor
-                                      .Button_background_Color,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
+                      color: CustomColor
+                          .Button_background_Color,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         );

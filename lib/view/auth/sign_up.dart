@@ -224,51 +224,61 @@ class _SigUp_ScreenState extends State<SigUp_Screen> {
                           ),
                         ),
 
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 4),
 
                         /// ================= TERMS =================
-
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
 
-                            Checkbox(
-                              value: controller.isCheckedBox.value,
+                            SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: Checkbox(
+                                value: controller.isCheckedBox.value,
 
-                              onChanged: (value) {
-                                controller.checked_box(value);
-                                controller.update();
-                              },
-
-                              activeColor:
-                              CustomColor.textField_Icon_Color,
-                            ),
-
-                            Text(
-                              "${CustomText.SigUp_Trems_Text} ",
-                              style: AppTextStyles.small(),
-                            ),
-
-                            Expanded(
-                              child: InkWell(
-                                onTap: () {
-                                  Get.toNamed(RouteNames.terms);
+                                onChanged: (value) {
+                                  controller.checked_box(value);
+                                  controller.update();
                                 },
 
+                                activeColor:
+                                CustomColor.textField_Icon_Color,
+                              ),
+                            ),
+
+                            GestureDetector(
+                              onTap: (){
+                                Get.toNamed(RouteNames.terms);
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 4.0),
                                 child: Text(
-                                  CustomText
-                                      .SigUp_TremsAndCondition,
-
-                                  maxLines: 2,
-
-                                  overflow:
-                                  TextOverflow.ellipsis,
-
-                                  style: AppTextStyles.small(
-                                    color: CustomColor.trems,
-                                  ),
+                                  "${CustomText.SigUp_Trems_Text} ",
+                                  style: AppTextStyles.small(),
                                 ),
                               ),
                             ),
+                            // Spacer(),
+                            // InkWell(
+                            //   onTap: () {
+                            //     Get.toNamed(RouteNames.terms);
+                            //   },
+                            //
+                            //   child: Text(
+                            //     CustomText
+                            //         .SigUp_TremsAndCondition,
+                            //
+                            //     maxLines: 2,
+                            //
+                            //     overflow:
+                            //     TextOverflow.ellipsis,
+                            //
+                            //     style: AppTextStyles.small(
+                            //       color: CustomColor.trems,
+                            //     ),
+                            //   ),
+                            // ),
                           ],
                         ),
                       ],
@@ -344,8 +354,6 @@ class _SigUp_ScreenState extends State<SigUp_Screen> {
                       ),
                     ],
                   ),
-
-                  const SizedBox(height: 150 ),
                 ],
               ),
             ),

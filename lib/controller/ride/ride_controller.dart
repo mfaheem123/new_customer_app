@@ -613,6 +613,7 @@ class RideController extends GetxController {
       "total_charges": totalFare,
       "arriving_from" :swapController.arrivalTimeController.text,
       "flight_number": swapController.flightNumberController.text,
+      "subsidiary_id": 61,
       "child_seat": childSeat.isNotEmpty
           ? childSeat
           : (childrenCount.value > 0

@@ -12,14 +12,14 @@ import '../drawer/drawer.dart';
 import '../profile/controller/profile_controller.dart';
 import 'map_widget/open_street_map.dart';
 
-class DeshBoard_Screen extends StatefulWidget {
-  DeshBoard_Screen({super.key});
+class DeshBoardScreen extends StatefulWidget {
+  DeshBoardScreen({super.key});
 
   @override
-  State<DeshBoard_Screen> createState() => _DeshBoard_ScreenState();
+  State<DeshBoardScreen> createState() => _DeshBoardScreenState();
 }
 
-class _DeshBoard_ScreenState extends State<DeshBoard_Screen> {
+class _DeshBoardScreenState extends State<DeshBoardScreen> {
 
 
   final profileController = Get.isRegistered<profileModelController>()

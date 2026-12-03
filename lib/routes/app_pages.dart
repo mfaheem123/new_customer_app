@@ -55,7 +55,7 @@ class AppPages {
     GetPage(name: RouteNames.terms, page: () => TermsAndConditionsScreen()),
 
     // ---------------- Dashboard ----------------
-    GetPage(name: RouteNames.dashboard, page: () => DeshBoard_Screen()),
+    GetPage(name: RouteNames.dashboard, page: () => DeshBoardScreen()),
     GetPage(name: RouteNames.homeDriver, page: () => HomeDriver()),
     GetPage(name: RouteNames.addHome, page: () => AddHomeScreen()),
     GetPage(name: RouteNames.addWork, page: () => AddWork_Screen()),
