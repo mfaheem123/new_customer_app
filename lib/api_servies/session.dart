@@ -1,3 +1,4 @@
+import 'package:customer/routes/route_names.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 
@@ -24,7 +25,7 @@ class TokenManager {
       await _box.write("email", email);
     }
 
-    Get.offAllNamed('/SigIn_Screen');
+    Get.offAllNamed(RouteNames.login);
   }
   static clearAfterDelete() {
     _box.remove("token");

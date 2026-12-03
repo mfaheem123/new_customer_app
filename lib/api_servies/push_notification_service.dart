@@ -1,16 +1,13 @@
 import 'dart:convert';
-import 'package:customer/Routing/routes_name.dart';
-import 'package:customer/View/Widgets/elevat_button.dart';
+import 'package:customer/routes/route_names.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get/get.dart';
-import '../Controller/Home/home-controller.dart';
-import '../Controller/Ride/RideController.dart';
-import '../View/rides/DriverDetailscreen.dart';
-import '../api_servies/api_servies.dart';
-import '../api_servies/session.dart';
+import '../controller/ride/ride_controller.dart';
+import 'api_servies.dart';
+import 'session.dart';
 
 
 class PushNotificationService {
@@ -23,8 +20,14 @@ class PushNotificationService {
     await _initLocal();
 
     //  FCM TOKEN
-    String? token = await _firebaseMessaging.getToken();
-    debugPrint("FCM Token: $token");
+    try {
+      String? token = await _firebaseMessaging.getToken();
+      debugPrint("FCM Token: $token");
+    } catch (e) {
+      // e.g. no network / Google Play services / Firebase Installations down.
+      // Don't block app startup; token will arrive via onTokenRefresh later.
+      debugPrint("FCM getToken failed: $e");
+    }
 
     _firebaseMessaging.onTokenRefresh.listen((newToken) {
       debugPrint("Token refreshed: $newToken");
@@ -163,9 +166,9 @@ class PushNotificationService {
               await _getBookingById(bookingId!);
 
               if (driverId != null) {
-                if (Get.currentRoute != routesName.Driverdetailscreen) {
+                if (Get.currentRoute != RouteNames.driverDetail) {
                   Get.offAllNamed(
-                    routesName.Driverdetailscreen,
+                    RouteNames.driverDetail,
                     arguments: {
                       "id": driverId,
                     },
@@ -195,7 +198,7 @@ class PushNotificationService {
           // }
           // if (driverId != null) {
           //   // await _hitDriverApi(driverId!);
-          //   Get.offAllNamed(routesName.Driverdetailscreen, arguments: {
+          //   Get.offAllNamed(RouteNames.driverDetail, arguments: {
           //     "id": driverId
           //   });
           // }
@@ -236,8 +239,8 @@ class PushNotificationService {
   //       debugPrint("Driver Data: $data");
   //
   //       // ✅ NAVIGATION
-  //       // Get.offAllNamed(routesName.Driverdetailscreen, arguments: data);
-  //       Get.offAllNamed(routesName.Driverdetailscreen, arguments: {
+  //       // Get.offAllNamed(RouteNames.driverDetail, arguments: data);
+  //       Get.offAllNamed(RouteNames.driverDetail, arguments: {
   //         "id": driverId
   //       });
   //

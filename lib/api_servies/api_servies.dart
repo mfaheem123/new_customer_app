@@ -1,4 +1,6 @@
 import 'package:customer/api_servies/session.dart';
+import 'package:customer/constant/app_constant.dart';
+import 'package:customer/environment/environment.dart';
 import 'package:dio/dio.dart';
 import 'package:bot_toast/bot_toast.dart';
 
@@ -6,10 +8,10 @@ import 'package:bot_toast/bot_toast.dart';
 class ApiService {
   //static String apiUrl = "http://192.168.18.16:5000/api/";  //Faheem
   // static String apiUrl = "http://192.168.110.5:5000/api/";  // taj
-   static String apiUrl = "http://158.220.92.206:5000/api/";  // taj live url
+   static String get apiUrl => Environment().baseUrl; // see lib/config_classes
    // static String apiUrl = "https://www.nexustechnologys.com/api/";  // taj live url
 
-   static String companyId = "3";
+   static String companyId = AppConstant.companyId;
 
   /// --------------- - POST ----------------
    static Future<Response?> post(

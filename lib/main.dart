@@ -1,4 +1,3 @@
-import 'package:customer/Routing/routes_name.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
@@ -7,8 +6,10 @@ import 'package:get/get_navigation/get_navigation.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:customer/api_servies/push_notification_service.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'Binding/auth_binding.dart';
-import 'Routing/routes.dart';
+import 'package:customer/environment/environment.dart';
+import 'package:customer/themes/theme_style.dart';
+import 'binding/auth_binding.dart';
+import 'package:customer/routes/app_pages.dart';
 import 'package:bot_toast/bot_toast.dart';
 
 @pragma('vm:entry-point')
@@ -27,8 +28,15 @@ void main() async{
 
   await Firebase.initializeApp();
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
-  await PushNotificationService().init();
+  try {
+    await PushNotificationService().init();
+  } catch (e) {
+    debugPrint('Push notification init failed: $e');
+  }
   await GetStorage.init();
+  const String environment =
+      String.fromEnvironment('ENVIRONMENT', defaultValue: Environment.dev);
+  Environment().initConfig(environment);
 
   await PermissionHandler.requestAllPermissions();
 
@@ -42,15 +50,17 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return GetMaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'Customer App',
-      initialRoute:  routesName.Splash_Screen,
+      title: Environment().config.appName,
+      theme: ThemeStyles.light,
+      initialRoute: AppPages.initial,
       initialBinding: InitialBinding(),
       //transitionDuration: Duration(seconds: ),
       defaultTransition: Transition.leftToRight,
       builder: BotToastInit(),
       navigatorObservers: [BotToastNavigatorObserver()],
 
-      getPages: AppRoutes.appRoutes(),
+      getPages: AppPages.pages,
+      unknownRoute: AppPages.unknownRoute,
 
     );
   }
