@@ -643,7 +643,7 @@ class RideController extends GetxController {
     FormData formData = FormData.fromMap(dataMap);
 
     // API Call
-    // Response<dynamic>? response = await ApiService.post(
+    // Response<dynamic>? respo nse = await ApiService.post(
     var response = await ApiService.post(
         formData,
         "bookings/add",
