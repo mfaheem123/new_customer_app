@@ -668,7 +668,7 @@ class RideController extends GetxController {
 
 
       //Get.off(RideSearchScreen());
-      //Get.toNamed("/RideSearchScreen ");
+      //Get.toNamed("/RideSearchScreen  ");
       BotToast.showText(text: "Booking Created");
     } else {
       print("FAILED ❌ => ${response.data}");
