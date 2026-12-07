@@ -22,6 +22,9 @@ import '../../view/rides/model/ride_model/get_vehicle_model.dart';
 import '../../api_servies/api_servies.dart';
 import '../home/home_controller.dart';
 import 'dart:convert';
+import 'package:customer/api_servies/session.dart';
+import 'package:customer/constant/socket_constants.dart';
+import 'package:socket_io_client/socket_io_client.dart' as io;
 
 class RideController extends GetxController {
   final swapController = Get.isRegistered<SwapController>()
@@ -800,16 +803,32 @@ class RideController extends GetxController {
     // _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
     //   _hitDriverApi(driverId);
     // });
+
+    // 🔌 Live updates via socket (replaces the polling above)
+    // startSocket(driverId);
   }
 
   // 🔥 STOP POLLING
   void stopPolling() {
     _timer?.cancel();
     _timer = null;
+    stopSocket();
   }
 
   bool hasNavigated = false;
-  // 🔥 API CALL
+  // ===========================================================================
+  // DRIVER LIVE UPDATE  (shared by polling AND socket)
+  // ===========================================================================
+  //
+  //   Polling : startPolling() -> _hitDriverApi() ----\
+  //                                                    +--> _applyDriverUpdate()
+  //   Socket  : onDriverSocketUpdate(data) -----------/
+  //
+  // When socket is ready: comment out `_hitDriverApi` + the Timer in
+  // `startPolling`, and call `onDriverSocketUpdate(payload)` from the socket
+  // listener. Nothing else needs to change.
+
+  // 🔥 API CALL (polling - every 1 second)
   Future<void> _hitDriverApi(String driverId) async {
     // Dashboard par ja chuke hain to polling ignore karo
     if (hasNavigatedToDashboard) {
@@ -824,61 +843,147 @@ class RideController extends GetxController {
       );
 
       if (response != null && response.statusCode == 200) {
-        driverGetbyId = DriverGetbyId.fromJson(response.data);
-
-        final driver = driverGetbyId!.driver;
-        final vehicle = driver.vehicle;
-
-        driverName.value = driver.name ?? "";
-        bookingStatus.value = driver.bookingStatus ?? "";
-        vehicleColor.value = vehicle.color ?? "";
-        vehicleNumber.value = vehicle.vehicleNumber ?? "";
-
-        double lat = double.tryParse(driver.latitude.toString()) ?? 0.0;
-        double lng = double.tryParse(driver.longitude.toString()) ?? 0.0;
-
-        swapController.animateDriverTo(lat, lng);
-        ///        =====================================================  driver to pickup
-        if (!swapController.hasFetchedDriverRoute && !swapController.hasReachedPickup.value) {
-          swapController.fetchDriverRoute();
-        }
-
-        String statusStr = bookingStatus.value.trim().toLowerCase();
-        if (statusStr == "arrived" ||
-            statusStr == "picked up" ||
-            statusStr == "pickedup" ||
-            statusStr == "started" ||
-            statusStr == "ongoing" ||
-            statusStr == "ontrip" ||
-            statusStr == "on trip"
-        ) {
-          if (!swapController.hasReachedPickup.value) {
-            swapController.hasReachedPickup.value = true;
-            swapController.driverToPickupPolyline.clear();
-            swapController.driverRoutePoints.clear();
-            swapController.update(["map"]);
-          }
-        }
-
-        isLoading.value = false;
-
-        debugPrint("Driver Lat: $lat");
-        debugPrint("Driver Lng: $lng");
-        debugPrint("Booking Status: ${bookingStatus.value}");
-
-        // Agar Dashboard par nahi gaye aur pehle navigate nahi hua
-        if (!hasNavigatedToDashboard &&
-            !hasNavigated &&
-            bookingStatus.value.trim() == "Available") {
-          hasNavigated = true;
-          stopPolling();
-
-          Get.offAllNamed(RouteNames.rideComplete);
-        }
+        _applyDriverUpdate(DriverGetbyId.fromJson(response.data));
       }
     } catch (e, s) {
       debugPrint("Polling API error: $e");
       debugPrint("Stack trace: $s");
+    }
+  }
+
+  // 🔌 SOCKET HANDLER
+  /// Call this from the socket listener, e.g.
+  ///   socket.on('driver_location', (data) => rideController.onDriverSocketUpdate(data));
+  ///
+  /// [data] can be a JSON String or a Map. It must have the same shape as the
+  /// `drivers/getbyid/<id>` API response (`{ "driver": { ..., latitude,
+  /// longitude, booking_status, vehicle: {...} } }`).
+  void onDriverSocketUpdate(dynamic data) {
+    // Dashboard par ja chuke hain to socket update ignore karo
+    if (hasNavigatedToDashboard) return;
+
+    try {
+      final decoded = data is String ? jsonDecode(data) : data;
+      if (decoded is! Map) {
+        debugPrint("Socket driver update ignored (not a Map): $data");
+        return;
+      }
+
+      _applyDriverUpdate(
+        DriverGetbyId.fromJson(Map<String, dynamic>.from(decoded)),
+      );
+    } catch (e, s) {
+      debugPrint("Socket driver update error: $e");
+      debugPrint("Stack trace: $s");
+    }
+  }
+
+  // ===========================================================================
+  // 🔌 SOCKET (demo)
+  // ===========================================================================
+  io.Socket? _socket;
+
+  /// Connects to the socket server and forwards driver updates to
+  /// [onDriverSocketUpdate]. Does nothing until SocketConstants.url is set.
+  void startSocket(String driverId) {
+    if (!SocketConstants.isConfigured) {
+      debugPrint("Socket not configured (SocketConstants.url) - skipped");
+      return;
+    }
+
+    stopSocket();
+
+    try {
+      final socket = io.io(
+        SocketConstants.url,
+        io.OptionBuilder()
+            .setTransports(['websocket'])
+            .setAuth({'token': TokenManager.token})
+            .enableReconnection()
+            .disableAutoConnect()
+            .build(),
+      );
+
+      socket.onConnect((_) {
+        debugPrint("Socket connected: ${socket.id}");
+        socket.emit(SocketConstants.joinEvent, {'driver_id': driverId});
+      });
+      socket.on(SocketConstants.driverUpdateEvent, onDriverSocketUpdate);
+      socket.onDisconnect((reason) => debugPrint("Socket disconnected: $reason"));
+      socket.onConnectError((e) => debugPrint("Socket connect error: $e"));
+      socket.onError((e) => debugPrint("Socket error: $e"));
+
+      _socket = socket;
+      socket.connect();
+    } catch (e) {
+      debugPrint("Socket start error: $e");
+    }
+  }
+
+  void stopSocket() {
+    final socket = _socket;
+    if (socket == null) return;
+    _socket = null;
+    try {
+      socket.off(SocketConstants.driverUpdateEvent);
+      socket.dispose();
+    } catch (e) {
+      debugPrint("Socket stop error: $e");
+    }
+  }
+
+  // 🚗 CORE: driver data -> observables, car position, polylines, navigation
+  void _applyDriverUpdate(DriverGetbyId model) {
+    driverGetbyId = model;
+
+    final driver = model.driver;
+    final vehicle = driver.vehicle;
+
+    driverName.value = driver.name ?? "";
+    bookingStatus.value = driver.bookingStatus ?? "";
+    vehicleColor.value = vehicle.color ?? "";
+    vehicleNumber.value = vehicle.vehicleNumber ?? "";
+
+    double lat = double.tryParse(driver.latitude.toString()) ?? 0.0;
+    double lng = double.tryParse(driver.longitude.toString()) ?? 0.0;
+
+    swapController.animateDriverTo(lat, lng);
+    ///        =====================================================  driver to pickup
+    if (!swapController.hasFetchedDriverRoute && !swapController.hasReachedPickup.value) {
+      swapController.fetchDriverRoute();
+    }
+
+    String statusStr = bookingStatus.value.trim().toLowerCase();
+    if (statusStr == "arrived" ||
+        statusStr == "picked up" ||
+        statusStr == "pickedup" ||
+        statusStr == "started" ||
+        statusStr == "ongoing" ||
+        statusStr == "ontrip" ||
+        statusStr == "on trip"
+    ) {
+      if (!swapController.hasReachedPickup.value) {
+        swapController.hasReachedPickup.value = true;
+        swapController.driverToPickupPolyline.clear();
+        swapController.driverRoutePoints.clear();
+        swapController.update(["map"]);
+      }
+    }
+
+    isLoading.value = false;
+
+    debugPrint("Driver Lat: $lat");
+    debugPrint("Driver Lng: $lng");
+    debugPrint("Booking Status: ${bookingStatus.value}");
+
+    // Agar Dashboard par nahi gaye aur pehle navigate nahi hua
+    if (!hasNavigatedToDashboard &&
+        !hasNavigated &&
+        bookingStatus.value.trim() == "Available") {
+      hasNavigated = true;
+      stopPolling();
+
+      Get.offAllNamed(RouteNames.rideComplete);
     }
   }
   //   Future<void> _hitDriverApi(String driverId) async {
