@@ -795,11 +795,11 @@ class RideController extends GetxController {
     stopPolling();
 
     // 🚀 Pehli bar foran hit karo taake driver location aur route bina delay ke load ho
-    _hitDriverApi(driverId);
-
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      _hitDriverApi(driverId);
-    });
+    // _hitDriverApi(driverId);
+    //
+    // _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+    //   _hitDriverApi(driverId);
+    // });
   }
 
   // 🔥 STOP POLLING
