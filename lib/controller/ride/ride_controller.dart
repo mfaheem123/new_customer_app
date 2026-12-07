@@ -587,13 +587,18 @@ class RideController extends GetxController {
 
     Map<String, dynamic> dataMap = {
       "pickup": swapController.pickUp.text,
-      "pickup_latitude": swapController.selectedPickUPLat,
-      "pickup_longitude": swapController.selectedPickUPLon,
+      "pickup_latitude": '24.910025355389685',
+      "pickup_longitude": '67.10614159505751',
+      "dropoff_latitude": '24.828756166927572',
+      "dropoff_longitude": '67.1460818425031',
+      // "pickup_latitude": swapController.selectedPickUPLat,
+      // "pickup_longitude": swapController.selectedPickUPLon,
+      // "dropoff_latitude": swapController.selectedDropLat,
+      // "dropoff_longitude": swapController.selectedDropLon,
       "pickup_door_number": driverNote,
       "dropoff_door_number": "",
       "dropoff": swapController.dropOff.text,
-      "dropoff_latitude": swapController.selectedDropLat,
-      "dropoff_longitude": swapController.selectedDropLon,
+
       "name": "${profileController.profileData!.customer!.name}",
       "email": profileController.profileData!.customer!.email,
       "mobile": profileController.profileData!.customer!.mobile,
@@ -616,7 +621,7 @@ class RideController extends GetxController {
       "total_charges": totalFare,
       "arriving_from" :swapController.arrivalTimeController.text,
       "flight_number": swapController.flightNumberController.text,
-      "subsidiary_id": 61,
+      "subsidiary_id": 51/*61*/,
       "child_seat": childSeat.isNotEmpty
           ? childSeat
           : (childrenCount.value > 0
@@ -798,11 +803,11 @@ class RideController extends GetxController {
     stopPolling();
 
     // 🚀 Pehli bar foran hit karo taake driver location aur route bina delay ke load ho
-    // _hitDriverApi(driverId);
+    _hitDriverApi(driverId);
     //
-    // _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-    //   _hitDriverApi(driverId);
-    // });
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      _hitDriverApi(driverId);
+    });
 
     // 🔌 Live updates via socket (replaces the polling above)
     // startSocket(driverId);
