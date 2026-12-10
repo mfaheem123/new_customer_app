@@ -24,7 +24,6 @@ import '../home/home_controller.dart';
 import 'dart:convert';
 import 'package:customer/api_servies/session.dart';
 import 'package:customer/constant/socket_constants.dart';
-import 'package:socket_io_client/socket_io_client.dart' as io;
 
 class RideController extends GetxController {
   final swapController = Get.isRegistered<SwapController>()
@@ -587,10 +586,14 @@ class RideController extends GetxController {
 
     Map<String, dynamic> dataMap = {
       "pickup": swapController.pickUp.text,
-      "pickup_latitude": '24.910025355389685',
-      "pickup_longitude": '67.10614159505751',
-      "dropoff_latitude": '24.828756166927572',
-      "dropoff_longitude": '67.1460818425031',
+      // "pickup_latitude": '24.910025355389685',
+      // "pickup_longitude": '67.10614159505751',
+      // "dropoff_latitude": '24.828756166927572',
+      // "dropoff_longitude": '67.1460818425031',
+      "pickup_latitude": '24.847012899615287',
+      "pickup_longitude": '67.15929337728716',
+      "dropoff_latitude": '24.840935957260484',
+      "dropoff_longitude": '67.14145484789171',
       // "pickup_latitude": swapController.selectedPickUPLat,
       // "pickup_longitude": swapController.selectedPickUPLon,
       // "dropoff_latitude": swapController.selectedDropLat,
@@ -676,7 +679,7 @@ class RideController extends GetxController {
 
 
       //Get.off(RideSearchScreen());
-      //Get.toNamed("/RideSearchScreen  ");
+      //Get.toNamed("/RideSearchScreen");
       BotToast.showText(text: "Booking Created");
     } else {
       print("FAILED ❌ => ${response.data}");
@@ -802,15 +805,16 @@ class RideController extends GetxController {
 
     stopPolling();
 
-    // 🚀 Pehli bar foran hit karo taake driver location aur route bina delay ke load ho
+    // 🚀 Sirf pehli bar API hit hoti hai (driver info/image + initial location)
     _hitDriverApi(driverId);
-    //
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      _hitDriverApi(driverId);
-    });
 
-    // 🔌 Live updates via socket (replaces the polling above)
-    // startSocket(driverId);
+    // 🔌 Uske baad live updates websocket se aate hain
+    startSocket();
+
+    // Purani 1-second polling (ab zaroorat nahi, fallback ke liye):
+    // _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+    //   _hitDriverApi(driverId);
+    // });
   }
 
   // 🔥 STOP POLLING
@@ -856,129 +860,194 @@ class RideController extends GetxController {
     }
   }
 
-  // 🔌 SOCKET HANDLER
-  /// Call this from the socket listener, e.g.
-  ///   socket.on('driver_location', (data) => rideController.onDriverSocketUpdate(data));
-  ///
-  /// [data] can be a JSON String or a Map. It must have the same shape as the
-  /// `drivers/getbyid/<id>` API response (`{ "driver": { ..., latitude,
-  /// longitude, booking_status, vehicle: {...} } }`).
-  void onDriverSocketUpdate(dynamic data) {
-    // Dashboard par ja chuke hain to socket update ignore karo
-    if (hasNavigatedToDashboard) return;
+  // ===========================================================================
+  // 🔌 WEBSOCKET  ws://.../websocket/customer-tracking?bookingId=..&customerId=..
+  // ===========================================================================
+  //
+  // Events from server:
+  //   BOOKING_TRACKING_INIT            -> driver info + status (+ location)
+  //   BOOKING_DRIVER_LOCATION_UPDATE   -> car live location (+ status)
+  //   BOOKING_STATUS_UPDATE            -> only booking status changed
+  WebSocket? _ws;
+  StreamSubscription? _wsSub;
+  Timer? _wsReconnectTimer;
+  bool _wsActive = false;
+  bool _wsGotEvent = false; // socket ne data de diya -> REST stale ho sakta hai
 
-    try {
-      final decoded = data is String ? jsonDecode(data) : data;
-      if (decoded is! Map) {
-        debugPrint("Socket driver update ignored (not a Map): $data");
-        return;
-      }
-
-      _applyDriverUpdate(
-        DriverGetbyId.fromJson(Map<String, dynamic>.from(decoded)),
-      );
-    } catch (e, s) {
-      debugPrint("Socket driver update error: $e");
-      debugPrint("Stack trace: $s");
+  /// bookingId = booking create hone par set hota hai, customerId = login user.
+  void startSocket({int attempt = 0}) {
+    // bookingId "0" ho sakta hai (history/rebooking/notification flow) -> fallbacks
+    String bId = bookingId.trim();
+    if (bId.isEmpty || bId == "0") bId = (getBookingId ?? "").toString().trim();
+    if (bId.isEmpty || bId == "0") {
+      bId = (currentBooking?.id ?? "").toString().trim();
     }
-  }
-
-  // ===========================================================================
-  // 🔌 SOCKET (demo)
-  // ===========================================================================
-  io.Socket? _socket;
-
-  /// Connects to the socket server and forwards driver updates to
-  /// [onDriverSocketUpdate]. Does nothing until SocketConstants.url is set.
-  void startSocket(String driverId) {
-    if (!SocketConstants.isConfigured) {
-      debugPrint("Socket not configured (SocketConstants.url) - skipped");
+    if (bId.isEmpty || bId == "0") {
+      final stored = GetStorage().read("booking");
+      if (stored is Map) bId = (stored["id"] ?? "").toString().trim();
+    }
+    final int cId = TokenManager.userId;
+    if (bId.isEmpty || bId == "0" || cId == 0) {
+      debugPrint("WS waiting: bookingId=$bId customerId=$cId (try $attempt)");
+      // Booking data abhi load ho raha ho sakta hai -> thori der baad retry
+      if (attempt < 10 && !hasNavigatedToDashboard) {
+        _wsReconnectTimer?.cancel();
+        _wsReconnectTimer = Timer(
+          const Duration(seconds: 1),
+          () => startSocket(attempt: attempt + 1),
+        );
+      }
       return;
     }
 
     stopSocket();
+    _wsActive = true;
+    _wsGotEvent = false;
+    _connectSocket(bId, cId.toString());
+  }
 
+  Future<void> _connectSocket(String bId, String cId) async {
+    final url = SocketConstants.trackingUrl(bId, cId);
     try {
-      final socket = io.io(
-        SocketConstants.url,
-        io.OptionBuilder()
-            .setTransports(['websocket'])
-            .setAuth({'token': TokenManager.token})
-            .enableReconnection()
-            .disableAutoConnect()
-            .build(),
+      debugPrint("WS connecting: $url");
+      final sw = Stopwatch()..start();
+      final ws = await WebSocket.connect(url);
+      debugPrint("WS handshake took ${sw.elapsedMilliseconds} ms");
+      if (!_wsActive) {
+        ws.close();
+        return;
+      }
+      ws.pingInterval = const Duration(seconds: 20);
+      _ws = ws;
+      debugPrint("WS connected");
+
+      _wsSub = ws.listen(
+        _onSocketMessage,
+        onDone: () {
+          debugPrint("WS closed (${ws.closeCode})");
+          _scheduleSocketReconnect(bId, cId);
+        },
+        onError: (e) {
+          debugPrint("WS error: $e");
+          _scheduleSocketReconnect(bId, cId);
+        },
+        cancelOnError: true,
       );
-
-      socket.onConnect((_) {
-        debugPrint("Socket connected: ${socket.id}");
-        socket.emit(SocketConstants.joinEvent, {'driver_id': driverId});
-      });
-      socket.on(SocketConstants.driverUpdateEvent, onDriverSocketUpdate);
-      socket.onDisconnect((reason) => debugPrint("Socket disconnected: $reason"));
-      socket.onConnectError((e) => debugPrint("Socket connect error: $e"));
-      socket.onError((e) => debugPrint("Socket error: $e"));
-
-      _socket = socket;
-      socket.connect();
     } catch (e) {
-      debugPrint("Socket start error: $e");
+      debugPrint("WS connect error: $e");
+      _scheduleSocketReconnect(bId, cId);
     }
+  }
+
+  void _scheduleSocketReconnect(String bId, String cId) {
+    if (!_wsActive || hasNavigatedToDashboard) return;
+    _wsReconnectTimer?.cancel();
+    _wsReconnectTimer = Timer(const Duration(seconds: 1), () {
+      if (_wsActive) _connectSocket(bId, cId);
+    });
   }
 
   void stopSocket() {
-    final socket = _socket;
-    if (socket == null) return;
-    _socket = null;
+    _wsActive = false;
+    _wsReconnectTimer?.cancel();
+    _wsReconnectTimer = null;
+    _wsSub?.cancel();
+    _wsSub = null;
     try {
-      socket.off(SocketConstants.driverUpdateEvent);
-      socket.dispose();
+      _ws?.close();
     } catch (e) {
-      debugPrint("Socket stop error: $e");
+      debugPrint("WS stop error: $e");
+    }
+    _ws = null;
+  }
+
+  /// Raw websocket frame -> { event, data } -> handler.
+  void _onSocketMessage(dynamic raw) {
+    if (hasNavigatedToDashboard) return;
+    _wsGotEvent = true;
+
+    try {
+      final decoded = raw is String ? jsonDecode(raw) : raw;
+      if (decoded is! Map) return;
+
+      final String event = (decoded['event'] ?? '').toString();
+      final data = decoded['data'];
+      if (data is! Map) return;
+
+      debugPrint(
+        "WS event @ ${DateTime.now().toIso8601String()} : $event | "
+        "serverTime=${data['updatedAt'] ?? '-'} | $data",
+      );
+
+      switch (event) {
+        case SocketConstants.eventTrackingInit:
+        case SocketConstants.eventDriverLocation:
+          _applyTrackingData(Map<String, dynamic>.from(data));
+          break;
+        case SocketConstants.eventStatusUpdate:
+          _applyBookingStatus((data['bookingStatus'] ?? '').toString());
+          break;
+        default:
+          debugPrint("WS unknown event ignored: $event");
+      }
+    } catch (e, s) {
+      debugPrint("WS message error: $e");
+      debugPrint("Stack trace: $s");
     }
   }
 
-  // 🚗 CORE: driver data -> observables, car position, polylines, navigation
-  void _applyDriverUpdate(DriverGetbyId model) {
-    driverGetbyId = model;
+  /// INIT / LOCATION_UPDATE payload: driver info, car position and status.
+  void _applyTrackingData(Map<String, dynamic> data) {
+    final driver = data['driver'];
+    if (driver is Map) {
+      final name = (driver['name'] ?? '').toString();
+      final color = (driver['color'] ?? '').toString();
+      final vehicleNo = (driver['vehicle_no'] ?? '').toString();
+      if (name.isNotEmpty) driverName.value = name;
+      if (color.isNotEmpty) vehicleColor.value = color;
+      if (vehicleNo.isNotEmpty) vehicleNumber.value = vehicleNo;
 
-    final driver = model.driver;
-    final vehicle = driver.vehicle;
+      final double lat = double.tryParse('${driver['latitude']}') ?? 0.0;
+      final double lng = double.tryParse('${driver['longitude']}') ?? 0.0;
 
-    driverName.value = driver.name ?? "";
-    bookingStatus.value = driver.bookingStatus ?? "";
-    vehicleColor.value = vehicle.color ?? "";
-    vehicleNumber.value = vehicle.vehicleNumber ?? "";
-
-    double lat = double.tryParse(driver.latitude.toString()) ?? 0.0;
-    double lng = double.tryParse(driver.longitude.toString()) ?? 0.0;
-
-    swapController.animateDriverTo(lat, lng);
-    ///        =====================================================  driver to pickup
-    if (!swapController.hasFetchedDriverRoute && !swapController.hasReachedPickup.value) {
-      swapController.fetchDriverRoute();
-    }
-
-    String statusStr = bookingStatus.value.trim().toLowerCase();
-    if (statusStr == "arrived" ||
-        statusStr == "picked up" ||
-        statusStr == "pickedup" ||
-        statusStr == "started" ||
-        statusStr == "ongoing" ||
-        statusStr == "ontrip" ||
-        statusStr == "on trip"
-    ) {
-      if (!swapController.hasReachedPickup.value) {
-        swapController.hasReachedPickup.value = true;
-        swapController.driverToPickupPolyline.clear();
-        swapController.driverRoutePoints.clear();
-        swapController.update(["map"]);
+      // 0,0 = abhi location nahi aayi -> car ko na hilao
+      if (lat != 0.0 && lng != 0.0) {
+        swapController.animateDriverTo(lat, lng);
+        if (!swapController.hasFetchedDriverRoute &&
+            !swapController.hasReachedPickup.value) {
+          swapController.fetchDriverRoute();
+        }
       }
     }
 
     isLoading.value = false;
+    _applyBookingStatus((data['bookingStatus'] ?? '').toString());
+  }
 
-    debugPrint("Driver Lat: $lat");
-    debugPrint("Driver Lng: $lng");
+  // 🚦 Booking status (accepted / arrived / picked up ...) -> UI + polylines
+  void _applyBookingStatus(String status) {
+    if (status.trim().isNotEmpty) bookingStatus.value = status;
+
+    final String statusStr = bookingStatus.value.trim().toLowerCase();
+    final bool isInTrip = statusStr == "picked up" ||
+        statusStr == "pickedup" ||
+        statusStr == "started" ||
+        statusStr == "ongoing" ||
+        statusStr == "ontrip" ||
+        statusStr == "on trip";
+
+    // "arrived" par orange line NAHI hatani: car asal mein pickup par pohanchegi
+    // (<= 15m, animateDriverTo/trim handle karte hain) tab hatay gi.
+    // Sirf passenger bithane ke baad (in-trip) orange hata kar blue trim shuru.
+    swapController.holdTripRoute = false;
+    if (isInTrip && !swapController.hasReachedPickup.value) {
+      swapController.hasReachedPickup.value = true;
+      swapController.driverToPickupPolyline.clear();
+      swapController.driverRoutePoints.clear();
+      swapController.hasFetchedDriverRoute = true;
+      swapController.update(["map"]);
+    }
+
     debugPrint("Booking Status: ${bookingStatus.value}");
 
     // Agar Dashboard par nahi gaye aur pehle navigate nahi hua
@@ -990,6 +1059,43 @@ class RideController extends GetxController {
 
       Get.offAllNamed(RouteNames.rideComplete);
     }
+  }
+
+  // 🚗 CORE: driver data -> observables, car position, polylines, navigation
+  void _applyDriverUpdate(DriverGetbyId model) {
+    driverGetbyId = model;
+
+    final driver = model.driver;
+    final vehicle = driver.vehicle;
+
+    driverName.value = driver.name ?? "";
+    vehicleColor.value = vehicle.color ?? "";
+    vehicleNumber.value = vehicle.vehicleNumber ?? "";
+
+    double lat = double.tryParse(driver.latitude.toString()) ?? 0.0;
+    double lng = double.tryParse(driver.longitude.toString()) ?? 0.0;
+
+    // Socket se live data aa chuka ho to REST ka (purana) status/location ignore
+    if (!_wsGotEvent) {
+      bookingStatus.value = driver.bookingStatus ?? "";
+      swapController.animateDriverTo(lat, lng);
+      if (!swapController.hasFetchedDriverRoute &&
+          !swapController.hasReachedPickup.value) {
+        swapController.fetchDriverRoute();
+      }
+    }
+
+    isLoading.value = false;
+
+    debugPrint("Driver Lat: $lat");
+    debugPrint("Driver Lng: $lng");
+    debugPrint(
+      "Pickup Lat: ${swapController.selectedPickUPLat}  "
+      "Pickup Lng: ${swapController.selectedPickUPLon}  |  "
+      "Car on map: ${swapController.driverLat.value}, ${swapController.driverLng.value}",
+    );
+
+    _applyBookingStatus(bookingStatus.value);
   }
   //   Future<void> _hitDriverApi(String driverId) async {
   //     try {

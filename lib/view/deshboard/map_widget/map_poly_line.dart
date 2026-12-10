@@ -1508,6 +1508,7 @@
 //   return earthRadius * c;
 // }
 
+import 'dart:math' as math;
 import 'package:customer/view/textstyle/apptextstyle.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -1597,6 +1598,11 @@ class _MapScreenState extends State<MapScreen> {
 
             if (c.routePoints.isNotEmpty) {
               points.addAll(c.routePoints);
+            }
+
+            // 🚗 Keep the driver's car inside the visible area
+            if (c.driverLat.value != 0.0 && c.driverLng.value != 0.0) {
+              points.add(LatLng(c.driverLat.value, c.driverLng.value));
             }
 
             final bounds = LatLngBounds.fromPoints(points);
@@ -1700,16 +1706,45 @@ class _MapScreenState extends State<MapScreen> {
             //   );
             // }),
 
-            if (c.routePoints.isNotEmpty)
-              PolylineLayer(
-                polylines: [
-                  Polyline(
-                    points: c.routePoints,
-                    strokeWidth: 4,
-                    color: Colors.deepPurpleAccent,
-                  ),
-                ],
-              ),
+            /// ===================================================  ROUTE POLYLINES
+            ///  - Pickup -> Drop-off : BLUE, always visible
+            ///      (after pickup it trims behind the car)
+            ///  - Car -> Pickup      : ORANGE, drawn on top until the passenger
+            ///      is picked up, trims behind the car
+            Obx(() {
+              final bool tracking =
+                  c.driverLat.value != 0.0 && c.driverLng.value != 0.0;
+              final bool reachedPickup = c.hasReachedPickup.value;
+              final List<LatLng> toPickup = c.driverToPickupPolyline.toList();
+              final List<LatLng> toDrop = c.driverToDropoffPolyline.toList();
+
+              final List<Polyline> lines = [];
+
+              // 🔵 Pickup -> Drop-off
+              List<LatLng> dropRoute = List<LatLng>.from(c.routePoints);
+              if (tracking && reachedPickup && toDrop.length >= 2) {
+                dropRoute = toDrop; // trimmed behind the car
+              }
+              if (dropRoute.length >= 2) {
+                lines.add(Polyline(
+                  points: dropRoute,
+                  strokeWidth: 5,
+                  color: Colors.blue,
+                ));
+              }
+
+              // 🟠 Car -> Pickup (only until the passenger is picked up)
+              if (tracking && !reachedPickup && toPickup.length >= 2) {
+                lines.add(Polyline(
+                  points: toPickup,
+                  strokeWidth: 5,
+                  color: Colors.orange,
+                ));
+              }
+
+              if (lines.isEmpty) return const SizedBox.shrink();
+              return PolylineLayer(polylines: lines);
+            }),
 
 
             MarkerLayer(
@@ -1787,7 +1822,23 @@ class _MapScreenState extends State<MapScreen> {
               ],
             ),
 
-            ///============================================ >>>>>>>>>  Driver tracking car
+            ///============================================ >>>>>>>>>  Driver car (assets/images/car_map.png)
+            /// Shown at the driver's lat/lng; updated whenever driver data arrives
+            /// (_hitDriverApi polling or socket -> animateDriverTo).
+            Obx(() {
+              if (c.driverLat.value == 0.0 || c.driverLng.value == 0.0) {
+                return const SizedBox.shrink();
+              }
+
+              // Naya lat/lng aane par car jump nahi karti, smoothly glide karti hai
+              return SmoothCarMarker(
+                target: LatLng(c.driverLat.value, c.driverLng.value),
+                bearing: c.driverBearing.value,
+                onFrame: (pos) => c.onCarAnimationFrame(pos),
+              );
+            }),
+
+            ///============================================ >>>>>>>>>  Driver tracking car (old)
             // Obx(() {
             //   if (c.driverLat.value == 0.0) return const SizedBox();
             //
@@ -1901,5 +1952,124 @@ class _MapScreenState extends State<MapScreen> {
 
 }
 
+/// Car marker jo naye GPS point tak smoothly (linear tween) chalta hai.
+/// Duration = pichle do updates ke darmiyan ka waqt (0.6s - 3s), taake car
+/// agla update aane tak chalti rahe aur ruk-ruk kar na chale.
+class SmoothCarMarker extends StatefulWidget {
+  final LatLng target;
+  final double bearing; // radians
+  final void Function(LatLng position)? onFrame;
 
+  const SmoothCarMarker({
+    super.key,
+    required this.target,
+    required this.bearing,
+    this.onFrame,
+  });
 
+  @override
+  State<SmoothCarMarker> createState() => _SmoothCarMarkerState();
+}
+
+class _SmoothCarMarkerState extends State<SmoothCarMarker>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _anim;
+  late LatLng _from;
+  late LatLng _to;
+  late double _fromBearing;
+  late double _toBearing;
+  DateTime _lastUpdate = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _from = _to = widget.target;
+    _fromBearing = _toBearing = widget.bearing;
+    _anim = AnimationController(vsync: this, duration: const Duration(seconds: 1))
+      ..addListener(_notifyFrame);
+    _anim.value = 1.0;
+  }
+
+  LatLng get _currentPos => LatLng(
+        _from.latitude + (_to.latitude - _from.latitude) * _anim.value,
+        _from.longitude + (_to.longitude - _from.longitude) * _anim.value,
+      );
+
+  double get _currentBearing {
+    // shortest rotation (-pi..pi) taake 350deg -> 10deg ghoom ke na jaye
+    double diff = (_toBearing - _fromBearing) % (2 * math.pi);
+    if (diff > math.pi) diff -= 2 * math.pi;
+    if (diff < -math.pi) diff += 2 * math.pi;
+    return _fromBearing + diff * _anim.value;
+  }
+
+  // Polyline trim ko ~8 fps tak limit (har frame par nahi)
+  DateTime _lastNotify = DateTime.fromMillisecondsSinceEpoch(0);
+  void _notifyFrame() {
+    final now = DateTime.now();
+    if (now.difference(_lastNotify).inMilliseconds < 120) return;
+    _lastNotify = now;
+
+    // Listener build ke dauran bhi fire ho sakta hai (forward() in didUpdateWidget)
+    // -> Rx lists ko build phase mein na chhedo, frame ke baad update karo.
+    if (_framePending) return;
+    _framePending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _framePending = false;
+      if (!mounted) return;
+      widget.onFrame?.call(_currentPos);
+    });
+  }
+
+  bool _framePending = false;
+
+  @override
+  void didUpdateWidget(SmoothCarMarker old) {
+    super.didUpdateWidget(old);
+    if (widget.target == _to && widget.bearing == _toBearing) return;
+
+    final now = DateTime.now();
+    final int ms = now.difference(_lastUpdate).inMilliseconds.clamp(600, 3000);
+    _lastUpdate = now;
+
+    // Jahan car abhi dikh rahi hai wahin se agle point ki taraf chalo
+    _from = _currentPos;
+    _fromBearing = _currentBearing;
+    _to = widget.target;
+    _toBearing = widget.bearing;
+
+    _anim.duration = Duration(milliseconds: ms);
+    _anim.forward(from: 0.0);
+  }
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _anim,
+      builder: (context, _) {
+        return MarkerLayer(
+          markers: [
+            Marker(
+              point: _currentPos,
+              width: 46,
+              height: 46,
+              child: Transform.rotate(
+                angle: _currentBearing,
+                child: Image.asset(
+                  'assets/images/car_map.png',
+                  fit: BoxFit.contain,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}

@@ -233,7 +233,7 @@ class _DriverdetailscreenState extends State<Driverdetailscreen> {
                                 ),
                                 child: Center(
                                   child: Text(
-                                    controller.bookingStatus.value,
+                                    controller.bookingStatus.value.toString().toUpperCase(),
                                     textAlign: TextAlign.center,
                                     style: AppTextStyles.medium(weight: FontWeight.bold),
                                   ),

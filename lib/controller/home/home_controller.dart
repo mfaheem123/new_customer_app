@@ -837,6 +837,9 @@ class SwapController extends GetxController {
   RxDouble driverLat = 0.0.obs;
   RxDouble driverLng = 0.0.obs;
 
+  /// Car heading in RADIANS (0 = north/up). Used to rotate the car image.
+  RxDouble driverBearing = 0.0.obs;
+
   /// 🔥 Driver → Pickup remaining polyline (driver ke aage se pickup tak)
   RxList<LatLng> driverToPickupPolyline = <LatLng>[].obs;
 
@@ -849,7 +852,11 @@ class SwapController extends GetxController {
   LatLng? lastAnimatedCarPos;
 
   /// Route deviation threshold — ~70-80 meters (0.0000005 in squared degrees)
-  static const double _routeDeviationThreshold = 0.0000005;
+  static const double _routeDeviationThreshold = 0.00000009; // ~33m
+
+  /// Lagataar itne GPS points route se bahar hon tab hi naya route (GPS noise se bachao)
+  static const int _offRouteLimit = 2;
+  int _offRouteCount = 0;
 
   /// Flag to prevent multiple simultaneous route fetches
   bool _isFetchingDriverRoute = false;
@@ -869,8 +876,23 @@ class SwapController extends GetxController {
   /// 🔥 Driver pickup tak pohanch chuka hai ya nahi
   RxBool hasReachedPickup = false.obs;
 
+  /// Status "arrived": driver pickup par hai/pohanchne wala hai, passenger abhi
+  /// nahi bitha. Is dauran blue pickup->drop route ko trim/re-fetch NAHI karna
+  /// (car abhi route par nahi hoti, warna line kabi chhoti ho jati hai kabi badal jati hai).
+  bool holdTripRoute = false;
+
+  /// Blue pickup->drop line ko poora (untrimmed) dikhao.
+  void showFullTripRoute() {
+    final List<LatLng> full = fullTripRoutePoints.isNotEmpty
+        ? fullTripRoutePoints
+        : routePoints;
+    if (full.length >= 2) driverToDropoffPolyline.assignAll(full);
+  }
+
   /// Reset driver tracking for fresh session
   void resetDriverTracking() {
+    holdTripRoute = false;
+    _offRouteCount = 0;
     driverLat.value = 0.0;
     driverLng.value = 0.0;
     driverToPickupPolyline.clear();
@@ -891,6 +913,17 @@ class SwapController extends GetxController {
     lastAnimatedCarPos = null;
     driverRouteSegmentIndex = 0;
     tripRouteSegmentIndex = 0;
+  }
+
+  /// Initial compass bearing from [from] to [to], in radians (0 = north).
+  double _bearingRadians(LatLng from, LatLng to) {
+    final lat1 = from.latitudeInRad;
+    final lat2 = to.latitudeInRad;
+    final dLng = to.longitudeInRad - from.longitudeInRad;
+    final y = math.sin(dLng) * math.cos(lat2);
+    final x = math.cos(lat1) * math.sin(lat2) -
+        math.sin(lat1) * math.cos(lat2) * math.cos(dLng);
+    return math.atan2(y, x);
   }
 
   /// Call this when new driver GPS arrives from API (handles validation & jitter)
@@ -919,6 +952,12 @@ class SwapController extends GetxController {
 
     final newPoint = LatLng(newLat, newLng);
 
+    // 🧭 Rotate the car image towards the direction of travel
+    driverBearing.value = _bearingRadians(
+      LatLng(driverLat.value, driverLng.value),
+      newPoint,
+    );
+
     // 🛡️ Check if driver reached pickup point (< 15 meters)
     if (!hasReachedPickup.value && selectedPickUPLat != 0.0 && selectedPickUPLon != 0.0) {
       final pickupPoint = LatLng(selectedPickUPLat, selectedPickUPLon);
@@ -946,7 +985,8 @@ class SwapController extends GetxController {
         }
 
         // 🔴 If driver deviated from route (> ~75m), re-fetch new route immediately from driver to pickup
-        if (minDist > _routeDeviationThreshold) {
+        if (minDist > _routeDeviationThreshold) _offRouteCount++; else _offRouteCount = 0;
+        if (_offRouteCount >= _offRouteLimit) {
           if (_lastDriverRouteFetchTime == null ||
               DateTime.now().difference(_lastDriverRouteFetchTime!).inSeconds >= 3) {
             debugPrint("🔴 Driver route changed/deviated! Re-fetching route from driver to pickup...");
@@ -963,7 +1003,7 @@ class SwapController extends GetxController {
       }
     }
     // 🟣 Phase 2 (Pickup to Drop-off): Check deviation against purple route
-    else if (hasReachedPickup.value && routePoints.isNotEmpty) {
+    else if (hasReachedPickup.value && !holdTripRoute && routePoints.isNotEmpty) {
       double minDist = double.infinity;
       for (int i = 0; i < routePoints.length - 1; i++) {
         final projected = _projectOnSegment(
@@ -985,7 +1025,8 @@ class SwapController extends GetxController {
           : _routeDeviationThreshold; // ~78 meters
 
       // 🔴 If driver deviated from drop-off route, re-fetch new purple route to drop-off
-      if (minDist > effectiveThreshold) {
+      if (minDist > effectiveThreshold) _offRouteCount++; else _offRouteCount = 0;
+      if (_offRouteCount >= _offRouteLimit) {
         if (_lastDropoffRouteFetchTime == null ||
             DateTime.now().difference(_lastDropoffRouteFetchTime!).inSeconds >= 3) {
           debugPrint("🔴 Driver missed cut / deviated near drop-off! Re-fetching route from driver to drop-off...");
@@ -1001,6 +1042,13 @@ class SwapController extends GetxController {
     driverLng.value = newLng;
     final trimPos = lastAnimatedCarPos ?? newPoint;
     trimDriverPolyline(trimPos);
+  }
+
+  /// Car animation ke har (throttled) frame par: polyline car ke saath saath
+  /// trim hoti hai, taake line car ke aage-peeche na kude.
+  void onCarAnimationFrame(LatLng pos) {
+    lastAnimatedCarPos = pos;
+    trimDriverPolyline(pos);
   }
 
   /// 🔥 Real-time polyline trimmer:
@@ -1065,6 +1113,11 @@ class SwapController extends GetxController {
     // ============================================================
     // PHASE 2: PICKUP -> DROP (Purple Route Trimming)
     // ============================================================
+    if (holdTripRoute) {
+      showFullTripRoute();
+      return;
+    }
+
     List<LatLng> tripRoute = [];
 
     if (fullTripRoutePoints.isNotEmpty) {
@@ -1167,6 +1220,7 @@ class SwapController extends GetxController {
         }).toList();
 
         driverRoutePoints = newPoints;
+        _offRouteCount = 0;
         driverRouteSegmentIndex = 0;
         driverToPickupPolyline.assignAll(newPoints);
         hasFetchedDriverRoute = true;
@@ -1217,6 +1271,7 @@ class SwapController extends GetxController {
         }).toList();
 
         routePoints = newPoints;
+        _offRouteCount = 0;
         fullTripRoutePoints = List<LatLng>.from(newPoints);
         tripRouteSegmentIndex = 0;
         driverToDropoffPolyline.assignAll(newPoints);
